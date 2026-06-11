@@ -1,0 +1,7 @@
+{
+  "servers": {
+    "inventory": {
+      "legs": { "B": "reads the local inventory database" }
+    }
+  }
+}

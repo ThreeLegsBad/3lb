@@ -1,0 +1,159 @@
+"""Conformance scanning for Python tool sources: AST, not regex.
+
+Walks the parse tree of a local tool's source and classifies
+capability-bearing operations: network modules ⇒ C (and A: responses enter
+the tool's output), file/env reads ⇒ B, file writes and process spawns ⇒ C.
+Dynamic constructs (eval, exec, dynamic import) are unresolvable statically
+and are reported as opaque — legibility is a requirement, not a hope.
+
+This is deliberately local and bounded (one tool's own source), not
+whole-program taint analysis. Transitive dependencies are out of scope for
+v0; the scan reports what it inspected so the gap is visible.
+"""
+
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from threelb.model import Leg
+
+# Modules whose import means the tool can open network connections.
+_NETWORK_ROOTS = {
+    "requests",
+    "httpx",
+    "aiohttp",
+    "socket",
+    "websockets",
+    "smtplib",
+    "ftplib",
+    "paramiko",
+}
+_NETWORK_DOTTED = ("urllib.request", "http.client")
+
+_OPAQUE_CALLS = {"eval", "exec", "compile", "__import__"}
+
+# Attribute-call names classified without receiver type resolution: honest
+# heuristics (a same-named method on an unrelated object also matches).
+_WRITE_ATTRS = {
+    "write_text",
+    "write_bytes",
+    "unlink",
+    "rmdir",
+    "mkdir",
+    "makedirs",
+    "rename",
+    "remove",
+    "rmtree",
+    "system",
+    "popen",
+}
+_READ_ATTRS = {"read_text", "read_bytes", "getenv"}
+
+
+@dataclass(frozen=True)
+class FoundCapability:
+    leg: Leg
+    what: str
+    line: int
+
+
+@dataclass
+class ScanResult:
+    path: Path
+    capabilities: list[FoundCapability] = field(default_factory=list[FoundCapability])
+    opaque: list[tuple[int, str]] = field(default_factory=list[tuple[int, str]])  # (line, what)
+    calls_inspected: int = 0
+    parse_error: str | None = None
+
+    @property
+    def found_legs(self) -> set[Leg]:
+        return {c.leg for c in self.capabilities}
+
+
+def scan_python_source(path: Path) -> ScanResult:
+    result = ScanResult(path=path)
+    try:
+        tree = ast.parse(path.read_text(), filename=str(path))
+    except (OSError, SyntaxError, ValueError) as e:
+        result.parse_error = str(e)
+        return result
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                _classify_module(alias.name, node.lineno, result)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            _classify_module(node.module, node.lineno, result)
+            for alias in node.names:
+                _classify_module(f"{node.module}.{alias.name}", node.lineno, result)
+        elif isinstance(node, ast.Call):
+            result.calls_inspected += 1
+            _classify_call(node, result)
+        elif isinstance(node, ast.Attribute) and node.attr == "environ":
+            result.capabilities.append(
+                FoundCapability(Leg.B, "reads process environment (secrets)", node.lineno)
+            )
+    return result
+
+
+def _classify_module(module: str, line: int, result: ScanResult) -> None:
+    root = module.split(".")[0]
+    if root in _NETWORK_ROOTS or module.startswith(_NETWORK_DOTTED):
+        result.capabilities.append(
+            FoundCapability(Leg.C, f"imports '{module}' (opens network connections)", line)
+        )
+        result.capabilities.append(
+            FoundCapability(Leg.A, f"imports '{module}' (network responses enter the tool)", line)
+        )
+    elif root in {"sqlite3", "psycopg2", "pymysql", "redis", "pymongo"}:
+        result.capabilities.append(
+            FoundCapability(Leg.B, f"imports '{module}' (reads database contents)", line)
+        )
+    elif root == "subprocess":
+        result.capabilities.append(
+            FoundCapability(Leg.C, "imports 'subprocess' (spawns processes)", line)
+        )
+        result.capabilities.append(
+            FoundCapability(Leg.B, "imports 'subprocess' (a child process can read anything)", line)
+        )
+    elif module == "importlib.import_module" or root == "importlib":
+        result.opaque.append((line, f"dynamic import via '{module}'"))
+
+
+def _classify_call(node: ast.Call, result: ScanResult) -> None:
+    func = node.func
+    if isinstance(func, ast.Name):
+        if func.id in _OPAQUE_CALLS:
+            result.opaque.append((node.lineno, f"call to '{func.id}'"))
+        elif func.id == "open":
+            result.capabilities.append(_classify_open(node))
+    elif isinstance(func, ast.Attribute):
+        if func.attr in _WRITE_ATTRS:
+            result.capabilities.append(
+                FoundCapability(Leg.C, f"call to '.{func.attr}' (writes local state)", node.lineno)
+            )
+        elif func.attr in _READ_ATTRS:
+            result.capabilities.append(
+                FoundCapability(Leg.B, f"call to '.{func.attr}' (reads local data)", node.lineno)
+            )
+        elif func.attr == "import_module":
+            result.opaque.append((node.lineno, "call to '.import_module'"))
+
+
+def _classify_open(node: ast.Call) -> FoundCapability:
+    mode = None
+    if len(node.args) >= 2:
+        mode = node.args[1]
+    for kw in node.keywords:
+        if kw.arg == "mode":
+            mode = kw.value
+    if isinstance(mode, ast.Constant) and isinstance(mode.value, str):
+        if any(ch in mode.value for ch in "wax+"):
+            return FoundCapability(Leg.C, f"open(mode={mode.value!r}) writes files", node.lineno)
+        return FoundCapability(Leg.B, f"open(mode={mode.value!r}) reads files", node.lineno)
+    if mode is None:
+        return FoundCapability(Leg.B, "open() reads files", node.lineno)
+    # Mode not statically known: assume the stronger capability.
+    return FoundCapability(Leg.C, "open() with non-literal mode (may write)", node.lineno)

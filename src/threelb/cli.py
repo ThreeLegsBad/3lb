@@ -11,6 +11,7 @@ from threelb import sidecar
 from threelb.adapters import mcp
 from threelb.check.level0 import check_session, server_notes
 from threelb.check.level1 import check_level1, context_legs
+from threelb.check.level2 import conformance_findings
 from threelb.hosts import HOST_PROFILES, infer_host
 from threelb.inference.infer import tag_server
 from threelb.model import Finding, SessionModel, Severity
@@ -29,9 +30,10 @@ def analyze(
     if sc.contexts:
         # Level 1: the declared decomposition replaces the whole-session union.
         findings = check_level1(session, sc) + server_notes(session)
-        findings.sort(key=lambda f: (-f.severity.rank, f.code))
     else:
         findings = check_session(session)
+    findings += conformance_findings(session, config_path.parent)
+    findings.sort(key=lambda f: (-f.severity.rank, f.code))
     return session, sc, findings
 
 

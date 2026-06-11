@@ -23,6 +23,10 @@ def test_parse_config_extracts_servers_and_identities(tmp_path: Path):
                         "command": "python3",
                         "args": ["-m", "mcp_server_fetch"],
                     },
+                    "local": {
+                        "command": "python3",
+                        "args": ["./tools/acme_server.py"],
+                    },
                 }
             }
         )
@@ -30,7 +34,8 @@ def test_parse_config_extracts_servers_and_identities(tmp_path: Path):
 
     servers = {s.name: s for s in parse_config(config)}
 
-    assert set(servers) == {"github", "crm", "fetcher"}
+    assert set(servers) == {"github", "crm", "fetcher", "local"}
+    assert servers["local"].identity == "acme_server.py"
 
     github = servers["github"]
     assert github.transport == "stdio"

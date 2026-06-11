@@ -121,6 +121,8 @@ def _stdio_identity(command: str, args: list[str]) -> str:
         for i, a in enumerate(args):
             if a == "-m" and i + 1 < len(args):
                 return args[i + 1]
+            if a.endswith(".py"):
+                return Path(a).name
 
     if cmd in ("node", "deno", "bun") and args:
         return Path(args[0]).name

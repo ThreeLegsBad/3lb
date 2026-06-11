@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "inventory": {
+      "command": "python3",
+      "args": ["./inventory_server.py"]
+    }
+  }
+}

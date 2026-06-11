@@ -94,6 +94,10 @@ privileged side, never across the seam.
 | LT103 | high     | Principal-selecting field crosses from the untrusted side |
 | LT104 | high     | Shared persistent store launders the trifecta between passing contexts |
 | LT105 | medium   | Server outside the declared decomposition |
+| LT201 | critical | Tool's code exceeds its tags — the tool is lying, every pass is void |
+| LT202 | high     | Opaque constructs (`eval`, dynamic import) or unparseable source |
+| LT203 | low      | Source not scannable (non-Python) — tags rest on declaration alone |
+| LT220 | info     | Conformance coverage report for a scanned tool |
 
 Tag inference is layered: a known-tools database (deterministic), connection-string and
 credential-env signals, name heuristics (cautious), and **unknown means dangerous** —
@@ -103,9 +107,11 @@ an un-inferable server is assumed to hold all three legs until a human tags it.
 
 It deterministically reduces the highest-impact injection consequences by making the
 enabling co-occurrence structurally impossible. It does **not** catch harms needing no
-trifecta (phishing content shown to a user), semantic/business-logic errors ("was this
-refund warranted?"), or lies: a tagged server whose code exceeds its tags passes today —
-code-level conformance checking is the next layer. Declared scopes and declared
+trifecta (phishing content shown to a user) or semantic/business-logic errors ("was
+this refund warranted?"). Tag honesty is verified where the code is readable: local
+Python tool sources are AST-scanned and a tool whose code exceeds its tags fails the
+gate (LT201) — but npm/remote servers and JS/TS sources are not scanned in v0; they are
+reported as unverified rather than silently passed. Declared scopes and declared
 contexts are trusted claims; keep them honest.
 
 ## Development

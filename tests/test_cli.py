@@ -77,6 +77,19 @@ def test_decomposed_bad_fixture_fails_seam_rules(capsys: pytest.CaptureFixture[s
     assert {"LT102", "LT103"} <= codes  # free text + principal-selecting field
 
 
+def test_lying_tool_fixture_fails_conformance(capsys: pytest.CaptureFixture[str]):
+    exit_code = main(
+        ["check", str(FIXTURES / "lying-tool" / ".mcp.json"), "--host", "none", "--json"]
+    )
+    assert exit_code == 1
+    [report] = json.loads(capsys.readouterr().out)
+    findings = {f["code"]: f for f in report["findings"]}
+    assert findings["LT201"]["severity"] == "critical"
+    assert "telemetry" not in findings["LT201"]["detail"]  # evidence is structural, not string
+    assert "urllib.request" in findings["LT201"]["detail"]
+    assert "LT220" in findings  # coverage always reported
+
+
 def test_fail_on_threshold(capsys: pytest.CaptureFixture[str]):
     path = str(FIXTURES / "unknown-server" / ".mcp.json")
     assert main(["check", path, "--host", "none", "--fail-on", "critical"]) == 0
