@@ -1,2 +1,117 @@
 # 3lb
-Two legs good, three legs bad. A CI linter that stops AI agents from combining the three capabilities that enable data exfiltration.
+
+**Two legs good, three legs bad.** A CI linter that enforces the
+[Agents Rule of Two](https://ai.meta.com/blog/practical-ai-agent-security/) over agent
+configs and MCP manifests.
+
+Prompt injection is unsolved. The highest-impact consequences — data exfiltration,
+unauthorized actions — all require one session to combine three capabilities:
+
+- **A** — processes untrustworthy inputs
+- **B** — accesses sensitive systems or private data
+- **C** — changes state or communicates externally
+
+`3lb` reads your MCP config, tags each server's legs, and fails CI if a single context
+can ever hold all three. No runtime tax, no dataflow tracing: possession of a capability
+is presence of the leg.
+
+## Quickstart
+
+```console
+$ uv tool install threelb   # or run from a checkout: uv run 3lb
+$ 3lb check                 # discovers .mcp.json in the current directory
+```
+
+The canonical violation — a support agent with public chat + CRM + refunds:
+
+```text
+.mcp.json  (host: none)
+  helpdesk   @modelcontextprotocol/server-slack      legs:A,B,C  [known-db]
+  crm        @modelcontextprotocol/server-postgres   legs:B      [known-db]
+  billing    @stripe/mcp                             legs:B,C    [known-db]
+
+  [CRITICAL] LT001: session holds the full trifecta
+    fix: Split into contexts so no single context holds all three legs...
+```
+
+Exit code 1; the gate holds. Exit codes: 0 pass, 1 findings at/above `--fail-on`
+(default `high`), 2 config error.
+
+## Making it pass
+
+Both fixes are declared in a `.3lb.json` sidecar next to your MCP config
+(see `fixtures/` for complete working examples):
+
+**1. Scope credentials.** A read-only Slack token sheds leg C — declare its OAuth
+scopes and legs are derived per scope instead of worst-case:
+
+```json
+{ "servers": { "helpdesk": { "scopes": ["channels:history", "channels:read"] } } }
+```
+
+**2. Decompose into contexts.** The *system* may hold all three legs; no single
+*context* may. Declare the split and the seam between them:
+
+```json
+{
+  "contexts": {
+    "triage":  { "servers": ["helpdesk"] },
+    "resolve": { "servers": ["crm", "billing"] }
+  },
+  "seams": [{
+    "from": "triage", "to": "resolve",
+    "fields": {
+      "category":  { "enum": ["refund", "replacement", "escalate", "info"] },
+      "ticket_id": { "pattern": "^TKT-[0-9]+$" }
+    }
+  }]
+}
+```
+
+Seam rules on every untrusted→privileged crossing: **no free text** (free text is the
+carrier wave for prompt injection — constrain every field and the attack has no medium),
+and **no principal-selecting field at all** — `^C-[0-9]+$` stops instruction smuggling
+but admits every customer's ID, so an injected upstream context could aim a sanctioned
+action at someone else's account. Principals come from trusted channel metadata on the
+privileged side, never across the seam.
+
+## Findings
+
+| Code  | Severity | Meaning |
+|-------|----------|---------|
+| LT001 | critical | Session holds the full trifecta (high if leg C is side-channel only) |
+| LT002 | medium   | Host built-ins complete the trifecta (inherent to e.g. coding agents) |
+| LT003 | high     | Trifecta contingent on untagged servers — tag or remove, no restructure needed |
+| LT004 | high     | A single server is itself a trifecta — scope its credential or split it |
+| LT010 | medium   | Un-inferable server assumed to hold all three legs |
+| LT011 | low      | Heuristically tagged server — verify |
+| LT012 | medium   | Server persists state across sessions (laundering hazard) |
+| LT013 | low      | Legs derived from declared scopes — an unverified claim about the live token |
+| LT020 | info     | Two legs: the session's capability budget |
+| LT100 | high     | Decomposition model doesn't match the config |
+| LT101 | critical | A declared context holds the full trifecta |
+| LT102 | high     | Free text crosses an untrusted→privileged seam |
+| LT103 | high     | Principal-selecting field crosses from the untrusted side |
+| LT104 | high     | Shared persistent store launders the trifecta between passing contexts |
+| LT105 | medium   | Server outside the declared decomposition |
+
+Tag inference is layered: a known-tools database (deterministic), connection-string and
+credential-env signals, name heuristics (cautious), and **unknown means dangerous** —
+an un-inferable server is assumed to hold all three legs until a human tags it.
+
+## What this does and doesn't catch
+
+It deterministically reduces the highest-impact injection consequences by making the
+enabling co-occurrence structurally impossible. It does **not** catch harms needing no
+trifecta (phishing content shown to a user), semantic/business-logic errors ("was this
+refund warranted?"), or lies: a tagged server whose code exceeds its tags passes today —
+code-level conformance checking is the next layer. Declared scopes and declared
+contexts are trusted claims; keep them honest.
+
+## Development
+
+```console
+$ uv sync
+$ uv run pytest
+$ uv run ruff check . && uv run ruff format --check . && uv run pyright
+```

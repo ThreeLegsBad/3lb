@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pyright
+      - run: uv run pytest -q
+      - name: gate demo (fixtures behave as documented)
+        run: |
+          uv run 3lb check fixtures/support-agent/.mcp.json --host none && exit 1 || true
+          uv run 3lb check fixtures/support-decomposed/.mcp.json --host none
