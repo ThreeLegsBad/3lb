@@ -114,6 +114,16 @@ gate (LT201) — but npm/remote servers and JS/TS sources are not scanned in v0;
 reported as unverified rather than silently passed. Declared scopes and declared
 contexts are trusted claims; keep them honest.
 
+Known v0 conformance limits (probed in `tests/test_adversarial.py`, reported by the
+scan rather than hidden): transitive dependencies are not followed (a clean tool that
+imports a library which phones home — sandbox observation is the v2 answer); `eval`,
+`exec`, and dynamic import are unresolvable and flagged opaque rather than guessed at;
+and only local Python sources are scanned. Aliased imports, `from os import environ`,
+and `from … import` of network symbols are caught — the import site is the signal, so
+renaming at the use site does not evade. Undeclared channels between contexts (including
+a seam declared in the wrong direction) are invisible to a static checker — that is the
+adapter-fidelity assumption, not a bug to patch.
+
 ## Development
 
 ```console

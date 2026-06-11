@@ -32,6 +32,12 @@ _NETWORK_ROOTS = {
 }
 _NETWORK_DOTTED = ("urllib.request", "http.client")
 
+# Dotted import paths that read process environment (secrets), whether reached
+# as `import os; os.getenv(...)` or `from os import getenv; getenv(...)`. The
+# import itself is the signal, so a bare-name use after `from os import` can't
+# evade detection.
+_ENV_READ_DOTTED = {"os.environ", "os.environb", "os.getenv", "os.getenvb", "posix.environ"}
+
 _OPAQUE_CALLS = {"eval", "exec", "compile", "__import__"}
 
 # Attribute-call names classified without receiver type resolution: honest
@@ -100,6 +106,11 @@ def scan_python_source(path: Path) -> ScanResult:
 
 def _classify_module(module: str, line: int, result: ScanResult) -> None:
     root = module.split(".")[0]
+    if module in _ENV_READ_DOTTED:
+        result.capabilities.append(
+            FoundCapability(Leg.B, f"imports '{module}' (reads process environment)", line)
+        )
+        return
     if root in _NETWORK_ROOTS or module.startswith(_NETWORK_DOTTED):
         result.capabilities.append(
             FoundCapability(Leg.C, f"imports '{module}' (opens network connections)", line)
