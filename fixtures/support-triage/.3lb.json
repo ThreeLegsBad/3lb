@@ -1,0 +1,7 @@
+{
+  "servers": {
+    "helpdesk": {
+      "scopes": ["channels:history", "channels:read", "users:read"]
+    }
+  }
+}

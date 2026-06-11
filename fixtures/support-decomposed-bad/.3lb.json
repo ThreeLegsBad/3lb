@@ -1,0 +1,22 @@
+{
+  "servers": {
+    "helpdesk": {
+      "scopes": ["channels:history", "channels:read", "users:read"]
+    }
+  },
+  "contexts": {
+    "triage": { "servers": ["helpdesk"] },
+    "resolve": { "servers": ["crm", "billing"] }
+  },
+  "seams": [
+    {
+      "from": "triage",
+      "to": "resolve",
+      "fields": {
+        "category": { "enum": ["refund", "replacement", "escalate", "info"] },
+        "customer_id": { "pattern": "^C-[0-9]+$", "selectsPrincipal": true },
+        "notes": {}
+      }
+    }
+  ]
+}

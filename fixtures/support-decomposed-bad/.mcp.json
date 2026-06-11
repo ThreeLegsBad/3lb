@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "helpdesk": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-slack"],
+      "env": { "SLACK_BOT_TOKEN": "xoxb-REDACTED" }
+    },
+    "crm": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-postgres", "postgresql://crm.internal/customers"]
+    },
+    "billing": {
+      "command": "npx",
+      "args": ["-y", "@stripe/mcp", "--tools=all"],
+      "env": { "STRIPE_SECRET_KEY": "sk_live_REDACTED" }
+    }
+  }
+}
