@@ -73,11 +73,14 @@ class ServerOverride:
 class SeamField:
     enum: tuple[str, ...] = ()
     pattern: str | None = None
+    charset: str | None = None  # a named vetted alphabet (see check.seam_safety)
+    max_length: int | None = None
     selects_principal: bool = False
-
-    @property
-    def constrained(self) -> bool:
-        return bool(self.enum) or self.pattern is not None
+    # Escape hatch for genuinely free-form fields: an asserted (unverifiable)
+    # promise that the privileged side treats this value as inert data and never
+    # splices it into a tool argument or model prompt. Passes the seam *labelled*
+    # (LT107), never *certified*.
+    use_as_data: bool = False
 
 
 @dataclass(frozen=True)
@@ -205,8 +208,17 @@ def _parse_seam_field(fspec: dict[str, Any], where: str, path: Path) -> SeamFiel
     pattern = fspec.get("pattern")
     if pattern is not None and not isinstance(pattern, str):
         raise SidecarError(f"{path}: {where} 'pattern' is not a string")
+    charset = fspec.get("charset")
+    if charset is not None and not isinstance(charset, str):
+        raise SidecarError(f"{path}: {where} 'charset' is not a string")
+    max_length = fspec.get("maxLength")
+    if max_length is not None and not isinstance(max_length, int):
+        raise SidecarError(f"{path}: {where} 'maxLength' is not an integer")
     return SeamField(
         enum=tuple(str(v) for v in cast(list[Any], enum_raw)),
         pattern=pattern,
+        charset=charset,
+        max_length=max_length,
         selects_principal=bool(fspec.get("selectsPrincipal", False)),
+        use_as_data=bool(fspec.get("useAsData", False)),
     )

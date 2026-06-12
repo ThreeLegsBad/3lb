@@ -51,6 +51,28 @@ def test_seam_into_a_three_leg_target_is_still_constrained():
     assert "LT102" in codes
 
 
+def test_permissive_pattern_does_not_launder_free_text():
+    # The closed hole: declaring pattern ".*" used to count as "constrained" and
+    # pass the seam check. It must now be rejected — it admits arbitrary letters.
+    session = _session(
+        {
+            "triage": "@modelcontextprotocol/server-slack",
+            "crm": "@modelcontextprotocol/server-postgres",
+            "billing": "@stripe/mcp",
+        },
+        {"triage": ServerOverride(scopes=("channels:history",))},
+    )
+    sc = Sidecar(
+        contexts={
+            "triage": ContextDecl(servers=("triage",)),
+            "resolve": ContextDecl(servers=("crm", "billing")),
+        },
+        seams=(Seam("triage", "resolve", {"note": SeamField(pattern=r"^.*$")}),),
+    )
+    codes = {f.code for f in check_level1(session, sc)}
+    assert "LT102" in codes
+
+
 def test_reverse_seam_direction_is_not_a_loophole():
     # Declaring the seam backwards (privileged -> untrusted) must not launder an
     # untrusted->privileged flow. Here data really flows triage(A) -> resolve(C),

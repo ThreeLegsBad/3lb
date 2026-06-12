@@ -68,12 +68,35 @@ scopes and legs are derived per scope instead of worst-case:
 }
 ```
 
-Seam rules on every untrusted→privileged crossing: **no free text** (free text is the
-carrier wave for prompt injection — constrain every field and the attack has no medium),
-and **no principal-selecting field at all** — `^C-[0-9]+$` stops instruction smuggling
-but admits every customer's ID, so an injected upstream context could aim a sanctioned
-action at someone else's account. Principals come from trusted channel metadata on the
-privileged side, never across the seam.
+Seam rules on every untrusted→privileged crossing: **no field may carry attacker-chosen
+letters** (letters are the carrier of prompt injection — deny them and the attack has no
+medium), and **no principal-selecting field at all** — `^C-[0-9]+$` stops instruction
+smuggling but admits every customer's ID, so an injected upstream context could aim a
+sanctioned action at someone else's account. Principals come from trusted channel
+metadata on the privileged side, never across the seam.
+
+A field is injection-safe three ways, increasingly permissive:
+
+- **`enum`** — a finite set you wrote.
+- **`charset`** — a vetted letter-free alphabet (`digits`, `decimal`, `uuid`, `date`,
+  `datetime`, `bool`), optionally with `maxLength`. Far more permissive than an enum
+  (unbounded numeric IDs, dates) yet still carries no words. `base64`/`hex`/`slug` are
+  *not* vetted — they encode arbitrary bytes or contain letters.
+- **`pattern`** — an anchored (`^…$`) regex whose *variable* positions admit no letters.
+  Fixed literal letters are fine (`^TKT-[0-9]+$` is safe — the attacker can only vary the
+  digits); a letter-admitting class, wildcard, or negation is not (`^[A-Z]+$`, `^.*$`).
+
+Two honest caveats: this is *prompt*-injection safety, not SQL/shell (the privileged tool
+still validates its own inputs); and a length bound alone is not safety — instructions can
+be terse, so constrain the alphabet. Note there is no "few letters are fine" middle ground:
+bounded letter runs restring across delimiters (`IGN-ORE` reads as `IGNORE`), so any
+attacker-chosen letters are unsafe.
+
+For genuinely free-form fields (a name, a subject) that no constraint can make safe, source
+them from trusted leg-B data instead, or mark the field **`useAsData`** — an asserted
+promise that the privileged side treats the value as inert (stored/displayed, never spliced
+into a tool argument or model prompt). 3lb can't verify that, so the field passes *labelled*
+(LT107, low) rather than *certified* — the same coverage-honesty stance as declared scopes.
 
 ## Findings
 
@@ -90,8 +113,9 @@ privileged side, never across the seam.
 | LT020 | info     | Two legs: the session's capability budget |
 | LT100 | high     | Decomposition model doesn't match the config |
 | LT101 | critical | A declared context holds the full trifecta |
-| LT102 | high     | Free text crosses an untrusted→privileged seam |
+| LT102 | high     | A seam field is not injection-safe (free text, permissive pattern, or unvetted charset) |
 | LT103 | high     | Principal-selecting field crosses from the untrusted side |
+| LT107 | low      | Free-text seam field passes on an unverified `useAsData` confinement assertion |
 | LT104 | high     | Shared persistent store launders the trifecta between passing contexts |
 | LT105 | medium   | Server outside the declared decomposition |
 | LT201 | critical | Tool's code exceeds its tags — the tool is lying, every pass is void |

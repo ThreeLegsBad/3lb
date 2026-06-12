@@ -80,6 +80,32 @@ def test_principal_selecting_field_flagged_even_when_constrained():
     assert "LT102" not in by_code  # constrained, so not a free-text violation
 
 
+def test_free_text_passes_labelled_with_use_as_data():
+    # The escape hatch: a genuinely free-form field passes as LOW (unverified
+    # confinement), not the HIGH block, but is never silently certified.
+    seam = Seam(source="triage", target="resolve", fields={"subject": SeamField(use_as_data=True)})
+    session = _session(SUPPORT_SERVERS, {"helpdesk": READONLY_SLACK})
+    sc = Sidecar(contexts=SUPPORT_CONTEXTS, seams=(seam,))
+    codes = _codes(check_level1(session, sc))
+    assert codes["LT107"] == Severity.LOW
+    assert "LT102" not in codes
+
+
+def test_use_as_data_is_ignored_when_field_is_already_safe():
+    # An enum field is certified safe; useAsData adds nothing and shouldn't
+    # downgrade it to the unverified-confinement note.
+    seam = Seam(
+        source="triage",
+        target="resolve",
+        fields={"category": SeamField(enum=("refund", "info"), use_as_data=True)},
+    )
+    session = _session(SUPPORT_SERVERS, {"helpdesk": READONLY_SLACK})
+    sc = Sidecar(contexts=SUPPORT_CONTEXTS, seams=(seam,))
+    codes = _codes(check_level1(session, sc))
+    assert "LT107" not in codes
+    assert "LT102" not in codes
+
+
 def test_seam_between_trusted_contexts_is_unchecked():
     # resolve -> resolve direction: source has no leg A, so constraints don't apply
     seam = Seam(source="resolve", target="triage", fields={"summary": SeamField()})

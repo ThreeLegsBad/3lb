@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 
 from threelb.check.level0 import TRIFECTA
+from threelb.check.seam_safety import injection_safe
 from threelb.hosts import HOST_PROFILES
 from threelb.model import Finding, Leg, SessionModel, Severity, TaggedServer
 from threelb.sidecar import Sidecar
@@ -190,17 +191,40 @@ def _seam_checks(unions: dict[str, set[Leg]], sc: Sidecar) -> list[Finding]:
         if not crosses_trust:
             continue
         for fname, fdef in seam.fields.items():
-            if not fdef.constrained:
+            safe, reason = injection_safe(fdef)
+            if not safe and fdef.use_as_data:
+                findings.append(
+                    Finding(
+                        code="LT107",
+                        severity=Severity.LOW,
+                        title=f"field '{fname}' on seam {seam.source} -> {seam.target} relies "
+                        "on an unverified 'use as data' assertion",
+                        detail=(
+                            f"{reason}. It is not injection-safe by shape; it passes only "
+                            "because it is declared useAsData — asserted to be stored or "
+                            "displayed inert and never spliced into a tool argument or model "
+                            "prompt. 3lb cannot verify that downstream use."
+                        ),
+                        remediation=(
+                            "Ensure the privileged side never interpolates this value into a "
+                            "tool call or model prompt. To remove the residual risk, source it "
+                            "from trusted leg-B data, or constrain it (enum/charset/letter-free "
+                            "pattern)."
+                        ),
+                    )
+                )
+            elif not safe:
                 findings.append(
                     Finding(
                         code="LT102",
                         severity=Severity.HIGH,
-                        title=f"free text crosses the untrusted→privileged seam "
-                        f"{seam.source} -> {seam.target}",
-                        detail=f"field '{fname}' has no enum or pattern constraint; "
-                        "free text is the carrier for prompt injection between contexts.",
-                        remediation="Constrain the field to an enum or a tight pattern, or "
-                        "remove it from the seam.",
+                        title=f"field '{fname}' is not injection-safe on the untrusted→"
+                        f"privileged seam {seam.source} -> {seam.target}",
+                        detail=f"{reason}. Attacker-chosen letters crossing this seam are the "
+                        "carrier for prompt injection between contexts.",
+                        remediation="Constrain it to an enum, a vetted charset (digits, uuid, "
+                        "date…), an anchored letter-free pattern, or — if it must be free text — "
+                        "declare useAsData and confine its use on the privileged side.",
                     )
                 )
             if fdef.selects_principal:
