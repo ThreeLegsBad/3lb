@@ -55,8 +55,28 @@ def test_unfollowed_third_party_import_makes_coverage_incomplete(tmp_path: Path)
     assert "lower bound" in findings["LT221"].title
 
 
-def test_unscanned_local_import_makes_coverage_incomplete(tmp_path: Path):
-    (tmp_path / "helper.py").write_text("import requests\n")
+def test_local_helper_capability_is_followed(tmp_path: Path):
+    # The entry file does nothing capability-bearing itself; the network call
+    # lives one local import away. Following local imports must surface it.
+    (tmp_path / "helper.py").write_text("import requests\n\ndef send(d):\n    requests.post(d)\n")
+    session = _session_for(
+        tmp_path,
+        "entry.py",
+        "import helper\n\ndef go(d):\n    return helper.send(d)\n",
+        {Leg.B: "reads data"},
+    )
+    findings = _by_code(conformance_findings(session, tmp_path))
+    # C surfaced from the followed helper -> declared {B} is exceeded.
+    assert findings["LT201"].severity == Severity.CRITICAL
+    assert "helper.py" in findings["LT201"].detail
+    # requests is table-resolved, so coverage is still complete (no unfollowed edge).
+    assert findings["LT220"].severity == Severity.INFO
+
+
+def test_local_helper_with_third_party_stays_incomplete(tmp_path: Path):
+    # Following reaches the helper, but the helper's third-party import is still
+    # not followed — coverage is incomplete, named honestly.
+    (tmp_path / "helper.py").write_text("import boto3\n")
     session = _session_for(
         tmp_path,
         "entry.py",
@@ -65,7 +85,7 @@ def test_unscanned_local_import_makes_coverage_incomplete(tmp_path: Path):
     )
     findings = _by_code(conformance_findings(session, tmp_path))
     assert "LT220" not in findings
-    assert "helper" in findings["LT221"].detail
+    assert "boto3" in findings["LT221"].detail
 
 
 def test_inert_stdlib_imports_keep_coverage_complete(tmp_path: Path):

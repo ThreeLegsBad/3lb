@@ -139,8 +139,15 @@ gate (LT201) — but npm/remote servers and JS/TS sources are not scanned in v0;
 reported as unverified rather than silently passed. Declared scopes and declared
 contexts are trusted claims; keep them honest.
 
+Conformance follows **local (intra-repo) imports**: real servers wire tools in an entry
+file and put the capability in helper modules one import away, so the entry file alone
+often shows nothing. The scanner crawls local imports (cycle-guarded, bounded) and merges
+what they hold — so a network call two hops down still surfaces. **Third-party** imports
+are still not followed (that needs dependency/sandbox analysis) and are counted as
+unfollowed edges, so coverage stays honestly incomplete when a tool leans on external SDKs.
+
 Known v0 conformance limits (probed in `tests/test_adversarial.py`, reported by the
-scan rather than hidden): transitive dependencies are not followed (a clean tool that
+scan rather than hidden): third-party dependencies are not followed (a clean tool that
 imports a library which phones home — sandbox observation is the v2 answer); `eval`,
 `exec`, `new Function`, and dynamic import/require are unresolvable and flagged opaque
 rather than guessed at; and only local sources are scanned — Python via the stdlib AST,
