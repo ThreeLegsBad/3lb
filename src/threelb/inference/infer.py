@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import re
 
-from threelb.inference.known_tools import KNOWN_SERVERS, KnownServerFacts
+from threelb.inference.known_tools import seed_registry
+from threelb.inference.registry import KnownServerFacts, Registry
 from threelb.inference.scopes import SCOPE_PROVIDERS
 from threelb.model import Confidence, Leg, LegTag, Server, TaggedServer
 from threelb.sidecar import SIDECAR_NAME, ServerOverride
@@ -79,8 +80,17 @@ _UNKNOWN_TAGS = [
 ]
 
 
-def tag_server(server: Server, override: ServerOverride | None = None) -> TaggedServer:
-    """Produce leg tags for one server from the best available evidence."""
+def tag_server(
+    server: Server,
+    override: ServerOverride | None = None,
+    registry: Registry | None = None,
+) -> TaggedServer:
+    """Produce leg tags for one server from the best available evidence.
+
+    `registry` is the capability data source consulted for known servers;
+    defaults to the open seed. Pass a ChainedRegistry to layer a verified feed
+    over the seed."""
+    reg = registry if registry is not None else seed_registry()
     haystack = f"{server.identity} {server.name}".lower()
     persistent = bool(_PERSISTENT_NAME_RE.search(haystack))
 
@@ -91,7 +101,7 @@ def tag_server(server: Server, override: ServerOverride | None = None) -> Tagged
         ]
         return TaggedServer(server=server, tags=tags, matched="declared", persistent=persistent)
 
-    facts = KNOWN_SERVERS.get(server.identity)
+    facts = reg.lookup(server.identity)
     if facts is not None:
         if override is not None and override.scopes and facts.scope_provider:
             return TaggedServer(

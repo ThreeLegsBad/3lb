@@ -12,22 +12,12 @@ exercise it, not if it usually does.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
+from threelb.inference.registry import KnownServerFacts, MappingRegistry
 from threelb.model import Confidence, Leg, LegTag
 
 
 def _t(leg: Leg, rationale: str, side_channel: bool = False) -> LegTag:
     return LegTag(leg, Confidence.DETERMINISTIC, rationale, side_channel)
-
-
-@dataclass(frozen=True)
-class KnownServerFacts:
-    tags: tuple[LegTag, ...]
-    persistent: bool = False
-    # Key into SCOPE_PROVIDERS: lets declared OAuth scopes refine these
-    # worst-case tags down to what the credential actually grants.
-    scope_provider: str | None = None
 
 
 _NOTION = KnownServerFacts(
@@ -146,3 +136,8 @@ KNOWN_SERVERS: dict[str, KnownServerFacts] = {
     ),
     "@modelcontextprotocol/server-sequential-thinking": KnownServerFacts(tags=()),
 }
+
+
+def seed_registry() -> MappingRegistry:
+    """The open seed registry shipped with this package."""
+    return MappingRegistry(KNOWN_SERVERS)

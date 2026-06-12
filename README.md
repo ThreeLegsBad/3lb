@@ -134,6 +134,17 @@ Tag inference is layered: a known-tools database (deterministic), connection-str
 credential-env signals, name heuristics (cautious), and **unknown means dangerous** —
 an un-inferable server is assumed to hold all three legs until a human tags it.
 
+The known-tools database is a **pluggable data source**, not data baked into the engine.
+The open seed ships in the package; a curated capability **feed** (a JSON file) can be
+layered over it with `--registry feed.json`, where feed entries override the seed:
+
+```console
+$ 3lb check .mcp.json --registry ./verified-feed.json
+```
+
+This keeps the open/commercial seam clean — open seed today, a swappable verified feed
+tomorrow — behind one interface the checker never has to know the source of.
+
 ## Enforcement: confining a server to its legs (`3lb sandbox`)
 
 Detection tells you a context *can* hold a leg. The sandbox tier *removes* the leg by

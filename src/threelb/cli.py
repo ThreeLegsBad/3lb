@@ -14,6 +14,13 @@ from threelb.check.level1 import check_level1, context_legs
 from threelb.check.level2 import conformance_findings
 from threelb.hosts import HOST_PROFILES, infer_host
 from threelb.inference.infer import tag_server
+from threelb.inference.known_tools import seed_registry
+from threelb.inference.registry import (
+    ChainedRegistry,
+    Registry,
+    RegistryError,
+    load_registry_file,
+)
 from threelb.model import Finding, SessionModel, Severity
 
 
@@ -21,13 +28,16 @@ def analyze(
     config_path: Path,
     host_override: str | None = None,
     sidecar_path: Path | None = None,
+    registry: Registry | None = None,
 ) -> tuple[SessionModel, sidecar.Sidecar, list[Finding]]:
     host = host_override or infer_host(str(config_path))
     sc = sidecar.load_file(sidecar_path) if sidecar_path else sidecar.load(config_path.parent)
     session = SessionModel(
         host=host,
         host_tags=HOST_PROFILES[host],
-        servers=[tag_server(s, sc.overrides.get(s.name)) for s in mcp.parse_config(config_path)],
+        servers=[
+            tag_server(s, sc.overrides.get(s.name), registry) for s in mcp.parse_config(config_path)
+        ],
     )
     if sc.contexts:
         # Level 1: the declared decomposition replaces the whole-session union.
@@ -65,6 +75,13 @@ def main(argv: list[str] | None = None) -> int:
         help="path to the .3lb.json declarations (scopes/legs/contexts/seams); "
         "default: next to each config",
     )
+    check.add_argument(
+        "--registry",
+        type=Path,
+        default=None,
+        help="JSON capability feed layered over the built-in seed registry "
+        "(verified entries override the seed)",
+    )
     check.add_argument("--json", action="store_true", dest="as_json", help="machine output")
     check.add_argument(
         "--fail-on",
@@ -82,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     sb.add_argument("--sidecar", type=Path, default=None, help="path to the .3lb.json declarations")
     sb.add_argument(
+        "--registry", type=Path, default=None, help="JSON capability feed over the seed"
+    )
+    sb.add_argument(
         "--self-test",
         action="store_true",
         help="prove the sandbox backend actually blocks egress on this host",
@@ -93,16 +113,28 @@ def main(argv: list[str] | None = None) -> int:
     return _cmd_check(args)
 
 
+def _build_registry(registry_path: Path | None) -> Registry | None:
+    """A verified feed layered over the seed (feed wins), or None for seed-only."""
+    if registry_path is None:
+        return None
+    return ChainedRegistry((load_registry_file(registry_path), seed_registry()))
+
+
 def _cmd_check(args: argparse.Namespace) -> int:
     paths: list[Path] = args.paths or mcp.discover(Path.cwd())
     if not paths:
         print("3lb: no MCP config found (looked for: " + ", ".join(mcp.DISCOVERY_PATHS) + ")")
         return 2
 
+    try:
+        registry = _build_registry(args.registry)
+    except RegistryError as e:
+        print(f"3lb: {e}", file=sys.stderr)
+        return 2
     results: list[tuple[Path, SessionModel, sidecar.Sidecar, list[Finding]]] = []
     for path in paths:
         try:
-            session, sc, findings = analyze(path, args.host, args.sidecar)
+            session, sc, findings = analyze(path, args.host, args.sidecar, registry)
         except (mcp.AdapterError, sidecar.SidecarError) as e:
             print(f"3lb: {e}", file=sys.stderr)
             return 2
@@ -136,9 +168,14 @@ def _cmd_sandbox(args: argparse.Namespace) -> int:
     if not paths:
         print("3lb: no MCP config found")
         return 2
+    try:
+        registry = _build_registry(args.registry)
+    except RegistryError as e:
+        print(f"3lb: {e}", file=sys.stderr)
+        return 2
     for path in paths:
         try:
-            session, sc, _ = analyze(path, args.host, args.sidecar)
+            session, sc, _ = analyze(path, args.host, args.sidecar, registry)
         except (mcp.AdapterError, sidecar.SidecarError) as e:
             print(f"3lb: {e}", file=sys.stderr)
             return 2
