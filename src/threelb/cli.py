@@ -135,6 +135,14 @@ def _cmd_sandbox(args: argparse.Namespace) -> int:
         print(f"\n{path}")
         for s in session.servers:
             if s.server.transport != "stdio":
+                # A hosted/remote server runs on the provider's infrastructure;
+                # there is no local process to confine. Say so rather than skip.
+                legs = ",".join(sorted(s.legs)) or "-"
+                print(f"  {s.server.name:<16} remote ({s.server.transport}) — cannot be sandboxed")
+                print(
+                    "      - capability lives on the provider; confine it at YOUR egress "
+                    f"boundary or don't grant all 3 legs (this one holds {{{legs}}})."
+                )
                 continue
             decl = sc.overrides.get(s.server.name)
             allowed = set(decl.legs) if decl and decl.legs else s.legs
