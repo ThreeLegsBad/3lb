@@ -108,6 +108,16 @@ def load(directory: Path) -> Sidecar:
     path = directory / SIDECAR_NAME
     if not path.is_file():
         return Sidecar()
+    return load_file(path)
+
+
+def load_file(path: Path) -> Sidecar:
+    """Load a sidecar from an explicit path (a file, or a directory holding the
+    default ``.3lb.json``). Unlike ``load``, a missing explicit path is an error."""
+    if path.is_dir():
+        path = path / SIDECAR_NAME
+    if not path.is_file():
+        raise SidecarError(f"{path}: sidecar not found")
     try:
         raw: Any = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError) as e:

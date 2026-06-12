@@ -40,7 +40,13 @@ Exit code 1; the gate holds. Exit codes: 0 pass, 1 findings at/above `--fail-on`
 ## Making it pass
 
 Both fixes are declared in a `.3lb.json` sidecar next to your MCP config
-(see `fixtures/` for complete working examples):
+(see `fixtures/` for complete working examples). The sidecar sits beside the config by
+default; `--sidecar PATH` points at one kept elsewhere — useful when the config lives
+somewhere you can't drop a file beside it, like `~/.claude.json`:
+
+```console
+$ 3lb check .mcp.json --sidecar ./policy/notion-readonly.3lb.json
+```
 
 **1. Scope credentials.** A read-only Slack token sheds leg C — declare its OAuth
 scopes and legs are derived per scope instead of worst-case:

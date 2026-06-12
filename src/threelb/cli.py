@@ -18,10 +18,12 @@ from threelb.model import Finding, SessionModel, Severity
 
 
 def analyze(
-    config_path: Path, host_override: str | None = None
+    config_path: Path,
+    host_override: str | None = None,
+    sidecar_path: Path | None = None,
 ) -> tuple[SessionModel, sidecar.Sidecar, list[Finding]]:
     host = host_override or infer_host(str(config_path))
-    sc = sidecar.load(config_path.parent)
+    sc = sidecar.load_file(sidecar_path) if sidecar_path else sidecar.load(config_path.parent)
     session = SessionModel(
         host=host,
         host_tags=HOST_PROFILES[host],
@@ -56,6 +58,13 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="host profile for built-in tool legs (default: inferred from config location)",
     )
+    check.add_argument(
+        "--sidecar",
+        type=Path,
+        default=None,
+        help="path to the .3lb.json declarations (scopes/legs/contexts/seams); "
+        "default: next to each config",
+    )
     check.add_argument("--json", action="store_true", dest="as_json", help="machine output")
     check.add_argument(
         "--fail-on",
@@ -71,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     sb.add_argument(
         "--host", choices=sorted(HOST_PROFILES), default=None, help="host profile for legs"
     )
+    sb.add_argument("--sidecar", type=Path, default=None, help="path to the .3lb.json declarations")
     sb.add_argument(
         "--self-test",
         action="store_true",
@@ -92,7 +102,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
     results: list[tuple[Path, SessionModel, sidecar.Sidecar, list[Finding]]] = []
     for path in paths:
         try:
-            session, sc, findings = analyze(path, args.host)
+            session, sc, findings = analyze(path, args.host, args.sidecar)
         except (mcp.AdapterError, sidecar.SidecarError) as e:
             print(f"3lb: {e}", file=sys.stderr)
             return 2
@@ -128,7 +138,7 @@ def _cmd_sandbox(args: argparse.Namespace) -> int:
         return 2
     for path in paths:
         try:
-            session, sc, _ = analyze(path, args.host)
+            session, sc, _ = analyze(path, args.host, args.sidecar)
         except (mcp.AdapterError, sidecar.SidecarError) as e:
             print(f"3lb: {e}", file=sys.stderr)
             return 2
