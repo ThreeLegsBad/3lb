@@ -3,7 +3,8 @@ name = "threelb"
 version = "0.1.0"
 description = "Two legs good, three legs bad. A CI linter that enforces the Agents Rule of Two over agent configs and MCP manifests."
 readme = "README.md"
-license = "Apache-2.0"
+license = "LicenseRef-FSL-1.1-Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = []
 

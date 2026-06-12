@@ -206,3 +206,12 @@ $ uv sync
 $ uv run pytest
 $ uv run ruff check . && uv run ruff format --check . && uv run pyright
 ```
+
+## License
+
+Source-available under the [Functional Source License](LICENSE)
+(**FSL-1.1-Apache-2.0**): you can read, modify, and use it freely for any purpose
+except offering a competing commercial product or service. Each release converts to
+Apache-2.0 two years after publication. This is *source-available*, not OSI "open
+source" — the engine is fully inspectable (a security tool you can't audit isn't worth
+trusting), while the hosted service and verified registry feed remain the commercial layer.
