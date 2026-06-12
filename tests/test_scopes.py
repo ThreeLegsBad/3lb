@@ -32,6 +32,30 @@ def test_unrecognized_scope_assumes_worst_case():
     assert any("worst case" in t.rationale for t in tagged.tags)
 
 
+NOTION = "mcp.notion.com"
+
+
+def test_readonly_notion_sheds_leg_c():
+    tagged = tag_server(_server(NOTION), ServerOverride(scopes=("read_content", "read_comments")))
+    assert tagged.matched == "scoped"
+    assert tagged.legs == {Leg.A, Leg.B}
+
+
+def test_insert_only_notion_sheds_a_and_b():
+    tagged = tag_server(_server(NOTION), ServerOverride(scopes=("insert_content",)))
+    assert tagged.legs == {Leg.C}
+
+
+def test_notion_read_user_is_b_only():
+    tagged = tag_server(_server(NOTION), ServerOverride(scopes=("read_user_email",)))
+    assert tagged.legs == {Leg.B}
+
+
+def test_notion_unrecognized_capability_assumes_worst_case():
+    tagged = tag_server(_server(NOTION), ServerOverride(scopes=("frobnicate",)))
+    assert tagged.legs == {Leg.A, Leg.B, Leg.C}
+
+
 def test_declared_legs_override_unknown_default():
     tagged = tag_server(
         _server("acme.js"), ServerOverride(legs={Leg.B: "reads internal inventory"})

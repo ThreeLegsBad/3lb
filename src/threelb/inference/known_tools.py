@@ -35,7 +35,8 @@ _NOTION = KnownServerFacts(
         _t(Leg.A, "workspace pages are authored by other accounts"),
         _t(Leg.B, "reads private workspace content"),
         _t(Leg.C, "creates and edits pages, posts comments"),
-    )
+    ),
+    scope_provider="notion",
 )
 
 _GITHUB = KnownServerFacts(
