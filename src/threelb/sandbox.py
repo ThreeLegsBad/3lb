@@ -24,7 +24,6 @@ mechanism — no interpreter, no rewrite.
 
 from __future__ import annotations
 
-import re
 import shutil
 import socket
 import subprocess
@@ -34,11 +33,8 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
+from threelb.common import SECRET_ENV_RE
 from threelb.model import Leg
-
-_SECRET_ENV_RE = re.compile(
-    r"TOKEN|SECRET|API_?KEY|PASSWORD|CREDENTIAL|_KEY$|PRIVATE", re.IGNORECASE
-)
 
 
 class SandboxUnavailable(Exception):
@@ -92,7 +88,7 @@ def detect_backend() -> str | None:
 
 def scrub_env(env: dict[str, str]) -> tuple[dict[str, str], list[str]]:
     """Drop secret-bearing variables; return (kept, dropped names)."""
-    dropped = [k for k in env if _SECRET_ENV_RE.search(k)]
+    dropped = [k for k in env if SECRET_ENV_RE.search(k)]
     kept = {k: v for k, v in env.items() if k not in dropped}
     return kept, dropped
 
@@ -125,9 +121,12 @@ def plan_launch(
         )
 
     if backend == "bubblewrap":
-        argv = _bwrap_argv(base_argv, conf)
+        argv = _bwrap_argv(base_argv, conf, env_drop)
     else:
-        argv = ["sandbox-exec", "-p", _seatbelt_profile(conf), *base_argv]
+        # seatbelt cannot unset env, so realize the drop with an `env -u` prefix
+        # the kernel-confined command then carries out itself.
+        guarded = [*_env_unset_prefix(env_drop), *base_argv]
+        argv = ["sandbox-exec", "-p", _seatbelt_profile(conf), *guarded]
     if conf.deny_network:
         notes.append("leg C removed: outbound network denied by the kernel (provable).")
     if conf.scrub_secrets:
@@ -137,15 +136,26 @@ def plan_launch(
     return LaunchPlan(argv, env_drop, backend, removed, notes)
 
 
-def _bwrap_argv(base_argv: list[str], conf: Confinement) -> list[str]:
+def _bwrap_argv(base_argv: list[str], conf: Confinement, env_drop: list[str]) -> list[str]:
     argv = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--die-with-parent"]
     if conf.deny_network:
         argv.append("--unshare-net")
     if conf.scrub_secrets:
         for p in _default_sensitive_paths():
             argv += ["--tmpfs", p]  # mask credential dirs with an empty tmpfs
+    for var in env_drop:
+        argv += ["--unsetenv", var]
     argv += ["--", *base_argv]
     return argv
+
+
+def _env_unset_prefix(env_drop: list[str]) -> list[str]:
+    if not env_drop:
+        return []
+    prefix = ["env"]
+    for var in env_drop:
+        prefix += ["-u", var]
+    return prefix
 
 
 def _seatbelt_profile(conf: Confinement) -> str:

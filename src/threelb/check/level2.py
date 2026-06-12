@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from threelb.common import legs_str
 from threelb.conformance import js_scan
 from threelb.conformance.python_scan import scan_python_source
 from threelb.conformance.result import ScanResult
@@ -131,8 +132,8 @@ def _check_scan(tagged: TaggedServer, scan: ScanResult) -> list[Finding]:
 
 
 def _coverage_finding(name: str, tagged: TaggedServer, scan: ScanResult) -> Finding:
-    found = ", ".join(sorted(scan.found_legs)) or "none"
-    declared = ", ".join(sorted(tagged.legs))
+    found = legs_str(scan.found_legs, sep=", ", empty="none")
+    declared = legs_str(tagged.legs, sep=", ", empty="")
     base = (
         f"{scan.path}: {scan.calls_inspected} call sites inspected; capabilities found "
         f"in code {{{found}}} vs declared {{{declared}}}"

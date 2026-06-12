@@ -12,13 +12,9 @@ exercise it, not if it usually does.
 
 from __future__ import annotations
 
+from threelb.common import deterministic_tag as _t
 from threelb.inference.registry import KnownServerFacts, MappingRegistry
-from threelb.model import Confidence, Leg, LegTag
-
-
-def _t(leg: Leg, rationale: str, side_channel: bool = False) -> LegTag:
-    return LegTag(leg, Confidence.DETERMINISTIC, rationale, side_channel)
-
+from threelb.model import Leg
 
 _NOTION = KnownServerFacts(
     tags=(

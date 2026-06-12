@@ -12,13 +12,13 @@ Supported shapes:
 
 from __future__ import annotations
 
-import json
 import re
 import shlex
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlparse
 
+from threelb.common import load_json_mapping
 from threelb.model import Server
 
 # Filenames probed by discover(), relative to the project root.
@@ -60,16 +60,7 @@ class AdapterError(Exception):
 def parse_config(path: str | Path) -> list[Server]:
     """Parse one MCP config file into Server records."""
     path = Path(path)
-    try:
-        raw: Any = json.loads(path.read_text())
-    except OSError as e:
-        raise AdapterError(f"cannot read {path}: {e}") from e
-    except json.JSONDecodeError as e:
-        raise AdapterError(f"{path} is not valid JSON: {e}") from e
-
-    if not isinstance(raw, dict):
-        raise AdapterError(f"{path}: top level is not an object")
-    data = cast(dict[str, Any], raw)
+    data = load_json_mapping(path, AdapterError)
     entries = data.get("mcpServers") or data.get("servers")
     if not isinstance(entries, dict):
         raise AdapterError(f"{path}: no 'mcpServers' (or 'servers') object found")

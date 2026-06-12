@@ -134,6 +134,12 @@ def scan_python_source(path: Path, root: Path | None = None) -> ScanResult:
             followed_any = False
             for tgt in targets:
                 tgt = tgt.resolve()
+                if not _within(tgt, root):
+                    # A deep relative import (`from ...... import x`) can resolve
+                    # above the repo root; never read outside the tree we were
+                    # pointed at — count it as unfollowed instead.
+                    result.unfollowed_local.append((f"{label} (outside repo root)", imp.line))
+                    continue
                 if tgt in visited:
                     followed_any = True
                     continue
@@ -183,6 +189,10 @@ def _scan_one(path: Path) -> _FileScan:
                 FoundCapability(Leg.B, "reads process environment (secrets)", node.lineno)
             )
     return fs
+
+
+def _within(path: Path, root: Path) -> bool:
+    return path == root or root in path.parents
 
 
 def _detect_root(path: Path) -> Path:

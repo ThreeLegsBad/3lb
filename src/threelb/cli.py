@@ -12,6 +12,7 @@ from threelb.adapters import mcp
 from threelb.check.level0 import check_session, server_notes
 from threelb.check.level1 import check_level1, context_legs
 from threelb.check.level2 import conformance_findings
+from threelb.common import legs_str
 from threelb.hosts import HOST_PROFILES, infer_host
 from threelb.inference.infer import tag_server
 from threelb.inference.known_tools import seed_registry
@@ -184,7 +185,7 @@ def _cmd_sandbox(args: argparse.Namespace) -> int:
             if s.server.transport != "stdio":
                 # A hosted/remote server runs on the provider's infrastructure;
                 # there is no local process to confine. Say so rather than skip.
-                legs = ",".join(sorted(s.legs)) or "-"
+                legs = legs_str(s.legs)
                 print(f"  {s.server.name:<16} remote ({s.server.transport}) — cannot be sandboxed")
                 print(
                     "      - capability lives on the provider; confine it at YOUR egress "
@@ -200,7 +201,7 @@ def _cmd_sandbox(args: argparse.Namespace) -> int:
             except sandbox.SandboxUnavailable as e:
                 print(f"  {s.server.name}: {e}")
                 continue
-            removed = ",".join(sorted(plan.removed_legs)) or "none"
+            removed = legs_str(plan.removed_legs, empty="none")
             allow_s = ",".join(sorted(allowed)) or "-"
             print(f"  {s.server.name:<16} allow={allow_s:<5} remove={removed}")
             for n in plan.notes:
@@ -264,14 +265,14 @@ def _render(
     if sc.contexts:
         unions = context_legs(session, sc)
         for name, ctx in sc.contexts.items():
-            legs = ",".join(sorted(unions[name])) or "-"
+            legs = legs_str(unions[name])
             print(f"  context {name:<12} [{', '.join(ctx.servers)}]  legs:{legs}")
         for seam in sc.seams:
             print(f"  seam {seam.source} -> {seam.target}: {', '.join(seam.fields)}")
     else:
         print(
-            f"  session legs: servers={{{', '.join(sorted(session.server_legs))}}} "
-            f"with host={{{', '.join(sorted(session.all_legs))}}}"
+            f"  session legs: servers={{{legs_str(session.server_legs, sep=', ', empty='')}}} "
+            f"with host={{{legs_str(session.all_legs, sep=', ', empty='')}}}"
         )
     if not findings:
         print("  ✓ no findings")

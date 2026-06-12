@@ -48,11 +48,11 @@ Shape::
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+from threelb.common import load_json_mapping
 from threelb.hosts import HOST_PROFILES
 from threelb.model import Leg
 
@@ -118,13 +118,7 @@ def load_file(path: Path) -> Sidecar:
         path = path / SIDECAR_NAME
     if not path.is_file():
         raise SidecarError(f"{path}: sidecar not found")
-    try:
-        raw: Any = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as e:
-        raise SidecarError(f"{path}: {e}") from e
-    if not isinstance(raw, dict):
-        raise SidecarError(f"{path}: top level is not an object")
-    data = cast(dict[str, Any], raw)
+    data = load_json_mapping(path, SidecarError)
 
     return Sidecar(
         overrides=_parse_servers(data.get("servers", {}), path),

@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import re
 
+from threelb.common import SECRET_ENV_RE
 from threelb.inference.known_tools import seed_registry
 from threelb.inference.registry import KnownServerFacts, Registry
 from threelb.inference.scopes import SCOPE_PROVIDERS
 from threelb.model import Confidence, Leg, LegTag, Server, TaggedServer
 from threelb.sidecar import SIDECAR_NAME, ServerOverride
 
-_CREDENTIAL_ENV_RE = re.compile(r"(TOKEN|SECRET|API_?KEY|PASSWORD|CREDENTIALS?)", re.IGNORECASE)
 _DB_URL_RE = re.compile(r"^(postgres(ql)?|mysql|mongodb(\+srv)?|redis|mssql)://", re.IGNORECASE)
 
 # (pattern over identity+name, tags it implies)
@@ -169,7 +169,7 @@ def _heuristic_tags(server: Server) -> list[LegTag]:
                     f"database connection string in env '{key}'",
                 )
             )
-        elif _CREDENTIAL_ENV_RE.search(key):
+        elif SECRET_ENV_RE.search(key):
             add(
                 LegTag(
                     Leg.B,

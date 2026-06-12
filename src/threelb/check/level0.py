@@ -12,6 +12,7 @@ downgrades one notch.
 
 from __future__ import annotations
 
+from threelb.common import legs_str
 from threelb.model import (
     LEG_NAMES,
     Confidence,
@@ -66,7 +67,7 @@ def _verdict(session: SessionModel) -> list[Finding]:
                 severity=Severity.MEDIUM,
                 title="host built-ins complete the trifecta",
                 detail=(
-                    f"MCP servers hold {{{', '.join(sorted(server_legs))}}}; host "
+                    f"MCP servers hold {{{legs_str(server_legs, sep=', ')}}}; host "
                     f"'{session.host}' built-ins supply {{{', '.join(supplied)}}}.\n"
                     + _legs_detail(session)
                 ),
@@ -86,7 +87,7 @@ def _verdict(session: SessionModel) -> list[Finding]:
                 severity=Severity.INFO,
                 title=f"two legs present; adding {missing} would complete the trifecta",
                 detail=(
-                    f"Session holds {{{', '.join(sorted(server_legs))}}}. Any tool that "
+                    f"Session holds {{{legs_str(server_legs, sep=', ')}}}. Any tool that "
                     f"{LEG_NAMES[missing]} would assemble the full trifecta.\n"
                     + _legs_detail(session)
                 ),
@@ -107,7 +108,7 @@ def _trifecta_verdict(session: SessionModel) -> Finding:
             severity=Severity.HIGH,
             title="trifecta contingent on untagged servers",
             detail=(
-                f"Legs {{{', '.join(sorted(default_legs))}}} are present only because "
+                f"Legs {{{legs_str(default_legs, sep=', ')}}} are present only because "
                 f"un-inferable servers default to all legs: {', '.join(sorted(unknown))}.\n"
                 + _legs_detail(session)
             ),

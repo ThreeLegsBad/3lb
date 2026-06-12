@@ -11,16 +11,22 @@ it will split along the open/paid seam:
 
 Both satisfy the same ``Registry`` interface, so the engine never knows or cares
 which source answered. Open seed today, verified feed tomorrow, no untangling.
+
+SECURITY: a feed is trusted input that can *downgrade* a server's legs (declare a
+dangerous server B-only), which turns a violation into a silent pass. So a feed is
+as security-sensitive as the code it vouches for — review and pin/sign it; do not
+layer an unaudited third-party feed. This is the same trust footing as the
+``.3lb.json`` sidecar's own ``legs``/``scopes`` declarations.
 """
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast, runtime_checkable
 
-from threelb.model import Confidence, Leg, LegTag
+from threelb.common import deterministic_tag, load_json_mapping
+from threelb.model import Leg, LegTag
 
 
 class RegistryError(Exception):
@@ -81,13 +87,7 @@ def load_registry_file(path: Path) -> MappingRegistry:
           }
         }
     """
-    try:
-        raw: Any = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as e:
-        raise RegistryError(f"{path}: {e}") from e
-    if not isinstance(raw, dict):
-        raise RegistryError(f"{path}: top level is not an object")
-    servers = cast(dict[str, Any], raw).get("servers", {})
+    servers = load_json_mapping(path, RegistryError).get("servers", {})
     if not isinstance(servers, dict):
         raise RegistryError(f"{path}: 'servers' is not an object")
 
@@ -112,12 +112,11 @@ def _parse_facts(identity: str, spec: dict[str, Any], path: Path) -> KnownServer
             leg = Leg(str(td["leg"]))
         except (KeyError, ValueError) as e:
             raise RegistryError(f"{path}: '{identity}' tag has a bad/missing 'leg'") from e
-        tags.append(
-            LegTag(
-                leg=leg,
-                confidence=Confidence.DETERMINISTIC,  # a curated feed asserts facts
-                rationale=str(td.get("rationale", f"declared in feed for {identity}")),
-                side_channel=bool(td.get("side_channel", False)),
+        tags.append(  # a curated feed asserts facts -> deterministic
+            deterministic_tag(
+                leg,
+                str(td.get("rationale", f"declared in feed for {identity}")),
+                bool(td.get("side_channel", False)),
             )
         )
     scope_provider = spec.get("scope_provider")

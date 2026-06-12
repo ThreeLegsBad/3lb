@@ -46,6 +46,8 @@ _SAFE_CHARSETS = {
 
 # Regex escapes that can match a letter, so they defeat letter-freeness.
 _LETTER_ESCAPES = set("wWSDbB")
+# Numeric/named code-point escapes that can spell a letter (\x41 == 'A').
+_NUMERIC_ESCAPES = set("xuUN")
 
 
 def injection_safe(field: SeamField) -> tuple[bool, str]:
@@ -95,7 +97,10 @@ def _pattern_safe(pattern: str) -> tuple[bool, str]:
             if nxt in _LETTER_ESCAPES:
                 return False, rf"escape '\{nxt}' can match letters"
             if nxt.isdigit():
-                return False, rf"backreference '\{nxt}' can reproduce captured letters"
+                return False, rf"backreference/octal '\{nxt}' can reproduce letters"
+            if nxt in _NUMERIC_ESCAPES:
+                # \xNN, \uNNNN, \UNNNNNNNN, \N{NAME} can encode a letter.
+                return False, rf"escape '\{nxt}…' can encode a letter by code point"
             i += 2  # \d, \s, escaped punctuation, etc. — letter-free
             continue
         if in_class:
