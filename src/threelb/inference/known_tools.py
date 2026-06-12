@@ -30,6 +30,14 @@ class KnownServerFacts:
     scope_provider: str | None = None
 
 
+_NOTION = KnownServerFacts(
+    tags=(
+        _t(Leg.A, "workspace pages are authored by other accounts"),
+        _t(Leg.B, "reads private workspace content"),
+        _t(Leg.C, "creates and edits pages, posts comments"),
+    )
+)
+
 _GITHUB = KnownServerFacts(
     tags=(
         _t(Leg.A, "issues/PRs/comments are authored by arbitrary accounts"),
@@ -114,13 +122,8 @@ KNOWN_SERVERS: dict[str, KnownServerFacts] = {
             _t(Leg.B, "reads private documents"),
         )
     ),
-    "@notionhq/notion-mcp-server": KnownServerFacts(
-        tags=(
-            _t(Leg.A, "workspace pages are authored by other accounts"),
-            _t(Leg.B, "reads private workspace content"),
-            _t(Leg.C, "creates and edits pages"),
-        )
-    ),
+    "@notionhq/notion-mcp-server": _NOTION,
+    "mcp.notion.com": _NOTION,
     "@stripe/mcp": KnownServerFacts(
         tags=(
             _t(Leg.B, "reads customer and payment records"),
