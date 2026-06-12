@@ -128,6 +128,32 @@ Tag inference is layered: a known-tools database (deterministic), connection-str
 credential-env signals, name heuristics (cautious), and **unknown means dangerous** —
 an un-inferable server is assumed to hold all three legs until a human tags it.
 
+## Enforcement: confining a server to its legs (`3lb sandbox`)
+
+Detection tells you a context *can* hold a leg. The sandbox tier *removes* the leg by
+running the MCP server's subprocess under an OS sandbox — so it no longer matters what the
+code, its dependencies, or their C extensions would do. If leg C is not allowed, the kernel
+refuses outbound connections; a dependency that tries to phone home simply cannot. The
+declared/allowed leg set becomes the allowlist, which makes an otherwise-gameable
+declaration **self-enforcing**.
+
+```console
+$ 3lb sandbox --self-test          # prove egress is actually blocked on this host
+sandbox self-test (sandbox-exec): egress BLOCKED ✓
+
+$ 3lb sandbox .mcp.json            # show the confined launch for each stdio server
+  billing   allow=B  remove=C
+      - leg C removed: outbound network denied by the kernel (provable).
+```
+
+Honest scope, mirroring the legs: **leg C** (egress) is removed *provably* — a blocked
+connect is a kernel fact, verified by `--self-test`. **Leg B** is reduced best-effort
+(secret env vars dropped, credential paths denied). **Leg A** is *not* removable — it is the
+tool's input, not a resource the OS can revoke. Backends: bubblewrap (Linux), sandbox-exec
+(macOS). One caveat the sandbox can't fix: if a confined context's *output* flows back into
+a context that still has network, the egress just moved one hop — confinement is only sound
+when the context boundaries are real (which is what Level 1 checks).
+
 ## What this does and doesn't catch
 
 It deterministically reduces the highest-impact injection consequences by making the
