@@ -37,6 +37,49 @@ def test_honest_reader_passes_with_coverage(tmp_path: Path):
     assert findings["LT220"].severity == Severity.INFO
 
 
+def test_unfollowed_third_party_import_makes_coverage_incomplete(tmp_path: Path):
+    # boto3 is not in the capability table, not stdlib, not local — an edge the
+    # scan can't follow. Coverage must report incomplete, not silently pass.
+    session = _session_for(
+        tmp_path,
+        "uploader.py",
+        "import boto3\n\ndef go():\n    return boto3.client('s3')\n",
+        {Leg.B: "reads data"},
+    )
+    findings = _by_code(conformance_findings(session, tmp_path))
+    assert "LT220" not in findings  # not certified
+    assert findings["LT221"].severity == Severity.LOW
+    assert "boto3" in findings["LT221"].detail
+    assert "lower bound" in findings["LT221"].title
+
+
+def test_unscanned_local_import_makes_coverage_incomplete(tmp_path: Path):
+    (tmp_path / "helper.py").write_text("import requests\n")
+    session = _session_for(
+        tmp_path,
+        "entry.py",
+        "import helper\n\ndef go():\n    return helper\n",
+        {Leg.B: "reads data"},
+    )
+    findings = _by_code(conformance_findings(session, tmp_path))
+    assert "LT220" not in findings
+    assert "helper" in findings["LT221"].detail
+
+
+def test_inert_stdlib_imports_keep_coverage_complete(tmp_path: Path):
+    # json/dataclasses/typing are stdlib and inert: they must NOT count as
+    # unfollowed edges, or coverage would never be complete for real code.
+    session = _session_for(
+        tmp_path,
+        "clean.py",
+        "import json\nimport dataclasses\nimport sqlite3\n\ndef go():\n    return json.dumps({})\n",
+        {Leg.B: "reads inventory"},
+    )
+    findings = _by_code(conformance_findings(session, tmp_path))
+    assert findings["LT220"].severity == Severity.INFO  # complete
+    assert "exact" in findings["LT220"].detail
+
+
 def test_phone_home_is_caught(tmp_path: Path):
     session = _session_for(
         tmp_path,

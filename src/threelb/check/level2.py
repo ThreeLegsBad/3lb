@@ -112,19 +112,60 @@ def _check_scan(tagged: TaggedServer, scan: ScanResult) -> list[Finding]:
             )
         )
 
+    findings.append(_coverage_finding(name, tagged, scan))
+    return findings
+
+
+def _coverage_finding(name: str, tagged: TaggedServer, scan: ScanResult) -> Finding:
     found = ", ".join(sorted(scan.found_legs)) or "none"
-    findings.append(
-        Finding(
+    declared = ", ".join(sorted(tagged.legs))
+    base = (
+        f"{scan.path}: {scan.calls_inspected} call sites inspected; capabilities found "
+        f"in code {{{found}}} vs declared {{{declared}}}"
+    )
+
+    if scan.complete:
+        return Finding(
             code="LT220",
             severity=Severity.INFO,
-            title=f"conformance coverage for '{name}'",
+            title=f"conformance verified for '{name}' (complete coverage)",
             detail=(
-                f"{scan.path}: {scan.calls_inspected} call sites inspected, "
-                f"{len(scan.opaque)} opaque; capabilities found in code: {{{found}}} vs "
-                f"declared {{{', '.join(sorted(tagged.legs))}}}. Transitive dependencies "
-                "not scanned (v0)."
+                f"{base}. Every import resolved to a known capability or inert stdlib, and "
+                "no opaque constructs — the capability set above is exact."
             ),
             remediation="Informational.",
         )
+
+    # Incomplete: name exactly what was left unverified so the result can't be
+    # mistaken for a certificate.
+    gaps: list[str] = []
+    if scan.unfollowed_local:
+        gaps.append(
+            "unscanned local imports ("
+            + ", ".join(sorted(m for m, _ in scan.unfollowed_local))
+            + ")"
+        )
+    if scan.unfollowed_external:
+        gaps.append(
+            "unfollowed third-party imports ("
+            + ", ".join(sorted(m for m, _ in scan.unfollowed_external))
+            + ")"
+        )
+    if scan.opaque:
+        gaps.append(f"{len(scan.opaque)} opaque construct(s)")
+    return Finding(
+        code="LT221",
+        severity=Severity.LOW,
+        title=f"conformance coverage incomplete for '{name}' — verdict is a lower bound",
+        detail=(
+            f"{base}, but coverage is partial: {'; '.join(gaps)}. A leg can hide behind any "
+            "edge not followed, so the absence of a leg here is NOT proof of its absence, "
+            "and a clean result is NOT a conformance certificate. (An LT201 'exceeds tags' "
+            "finding, if present, is still authoritative — extra capability is positive "
+            "evidence regardless of coverage.)"
+        ),
+        remediation=(
+            "Vendor the local sources so they can be scanned, replace opaque constructs, or "
+            "accept the residual gap. Run with --fail-on low to require complete coverage."
+        ),
     )
-    return findings

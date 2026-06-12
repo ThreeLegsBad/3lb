@@ -7,13 +7,21 @@ Dynamic constructs (eval, exec, dynamic import) are unresolvable statically
 and are reported as opaque — legibility is a requirement, not a hope.
 
 This is deliberately local and bounded (one tool's own source), not
-whole-program taint analysis. Transitive dependencies are out of scope for
-v0; the scan reports what it inspected so the gap is visible.
+whole-program taint analysis. The scan does not follow imports into other
+files, so its capability set is a LOWER BOUND: a leg can hide behind any
+import it didn't open. To keep that honest rather than silent, every import
+is accounted as either *resolved* (capability known from the table below, or
+a stdlib module presumed inert by name) or *unfollowed* (local source we
+could scan but didn't recurse into, or a third-party package we can't follow
+without dependency scanning). Coverage is "complete" only when there are zero
+unfollowed edges and zero opaque sites; otherwise the verdict is partial and
+a clean result is explicitly NOT a conformance certificate.
 """
 
 from __future__ import annotations
 
 import ast
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -31,6 +39,17 @@ _NETWORK_ROOTS = {
     "paramiko",
 }
 _NETWORK_DOTTED = ("urllib.request", "http.client")
+
+_DB_ROOTS = {"sqlite3", "psycopg2", "pymysql", "redis", "pymongo"}
+
+# Roots whose capability is known from the table, so importing them is a
+# *resolved* edge — no need to follow the package to know what it grants.
+_CAPABILITY_ROOTS = _NETWORK_ROOTS | _DB_ROOTS | {"subprocess"}
+
+# Top-level stdlib module names: a module here that we don't otherwise classify
+# is presumed inert by name (we do not follow stdlib). Everything not stdlib,
+# not a capability root, and not local source is a third-party unfollowed edge.
+_STDLIB = sys.stdlib_module_names
 
 # Dotted import paths that read process environment (secrets), whether reached
 # as `import os; os.getenv(...)` or `from os import getenv; getenv(...)`. The
@@ -70,12 +89,21 @@ class ScanResult:
     path: Path
     capabilities: list[FoundCapability] = field(default_factory=list[FoundCapability])
     opaque: list[tuple[int, str]] = field(default_factory=list[tuple[int, str]])  # (line, what)
+    # Imports the scan did not follow — the honest denominator. (module, line)
+    unfollowed_local: list[tuple[str, int]] = field(default_factory=list[tuple[str, int]])
+    unfollowed_external: list[tuple[str, int]] = field(default_factory=list[tuple[str, int]])
     calls_inspected: int = 0
     parse_error: str | None = None
 
     @property
     def found_legs(self) -> set[Leg]:
         return {c.leg for c in self.capabilities}
+
+    @property
+    def complete(self) -> bool:
+        """True only if nothing was left unverified: the capability set is then
+        exact, not a lower bound."""
+        return not (self.opaque or self.unfollowed_local or self.unfollowed_external)
 
 
 def scan_python_source(path: Path) -> ScanResult:
@@ -86,14 +114,23 @@ def scan_python_source(path: Path) -> ScanResult:
         result.parse_error = str(e)
         return result
 
+    root = path.parent
+    accounted: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 _classify_module(alias.name, node.lineno, result)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            _classify_module(node.module, node.lineno, result)
-            for alias in node.names:
-                _classify_module(f"{node.module}.{alias.name}", node.lineno, result)
+                _account_import(alias.name.split(".")[0], 0, node.lineno, root, result, accounted)
+        elif isinstance(node, ast.ImportFrom):
+            if node.module:
+                _classify_module(node.module, node.lineno, result)
+                for alias in node.names:
+                    _classify_module(f"{node.module}.{alias.name}", node.lineno, result)
+                top = node.module.split(".")[0]
+                _account_import(top, node.level, node.lineno, root, result, accounted)
+            else:  # `from . import sibling`
+                for alias in node.names:
+                    _account_import(alias.name, node.level, node.lineno, root, result, accounted)
         elif isinstance(node, ast.Call):
             result.calls_inspected += 1
             _classify_call(node, result)
@@ -102,6 +139,36 @@ def scan_python_source(path: Path) -> ScanResult:
                 FoundCapability(Leg.B, "reads process environment (secrets)", node.lineno)
             )
     return result
+
+
+def _account_import(
+    top: str, level: int, line: int, root: Path, result: ScanResult, accounted: set[str]
+) -> None:
+    """Bucket one imported top-level module as resolved or unfollowed.
+
+    Resolved (not counted): a capability root whose legs we already know, or a
+    stdlib module presumed inert by name. Unfollowed (the denominator): a
+    relative/local import we could scan but didn't recurse into, or a
+    third-party package we can't follow without dependency scanning.
+    """
+    if top in accounted:
+        return
+    accounted.add(top)
+    if level > 0:
+        result.unfollowed_local.append((top, line))
+        return
+    if top in _CAPABILITY_ROOTS:
+        return  # capability known from the table
+    if _is_local_module(top, root):
+        result.unfollowed_local.append((top, line))
+        return
+    if top in _STDLIB:
+        return  # presumed inert by name; we do not follow stdlib
+    result.unfollowed_external.append((top, line))
+
+
+def _is_local_module(name: str, root: Path) -> bool:
+    return (root / f"{name}.py").is_file() or (root / name / "__init__.py").is_file()
 
 
 def _classify_module(module: str, line: int, result: ScanResult) -> None:

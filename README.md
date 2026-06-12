@@ -97,7 +97,8 @@ privileged side, never across the seam.
 | LT201 | critical | Tool's code exceeds its tags — the tool is lying, every pass is void |
 | LT202 | high     | Opaque constructs (`eval`, dynamic import) or unparseable source |
 | LT203 | low      | Source not scannable (non-Python) — tags rest on declaration alone |
-| LT220 | info     | Conformance coverage report for a scanned tool |
+| LT220 | info     | Conformance verified — complete coverage, capability set is exact |
+| LT221 | low      | Conformance coverage incomplete — unfollowed edges, verdict is a lower bound |
 
 Tag inference is layered: a known-tools database (deterministic), connection-string and
 credential-env signals, name heuristics (cautious), and **unknown means dangerous** —
@@ -118,7 +119,13 @@ Known v0 conformance limits (probed in `tests/test_adversarial.py`, reported by 
 scan rather than hidden): transitive dependencies are not followed (a clean tool that
 imports a library which phones home — sandbox observation is the v2 answer); `eval`,
 `exec`, and dynamic import are unresolvable and flagged opaque rather than guessed at;
-and only local Python sources are scanned. Aliased imports, `from os import environ`,
+and only local Python sources are scanned. Crucially the scan does not pretend
+otherwise: a tool's capability set is a *lower bound*, and any import it couldn't
+follow (third-party packages, unscanned local files) is counted and named in the
+coverage finding. A result is reported as **verified** (LT220) only when every edge
+resolved to a known capability or inert stdlib with no opaque constructs; anything less
+is **incomplete** (LT221) and explicitly not a certificate. Run `--fail-on low` to
+require complete coverage. Aliased imports, `from os import environ`,
 and `from … import` of network symbols are caught — the import site is the signal, so
 renaming at the use site does not evade. Undeclared channels between contexts (including
 a seam declared in the wrong direction) are invisible to a static checker — that is the
