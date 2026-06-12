@@ -210,6 +210,24 @@ renaming at the use site does not evade. Undeclared channels between contexts (i
 a seam declared in the wrong direction) are invisible to a static checker — that is the
 adapter-fidelity assumption, not a bug to patch.
 
+## Prior art and credits
+
+`3lb` implements ideas it did not invent — its contribution is the *enforcement tooling*:
+
+- **The Agents Rule of Two** — the "at most two of the three properties per session" rule —
+  is [Meta's](https://ai.meta.com/blog/practical-ai-agent-security/) (2025). 3lb enforces it.
+- **The "lethal trifecta"** framing and name are
+  [Simon Willison's](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/) (2025).
+- The deterministic capability-tagging lineage draws on **CaMeL** — *Defeating Prompt
+  Injections by Design* ([Debenedetti et al., arXiv:2503.18813](https://arxiv.org/abs/2503.18813),
+  Google DeepMind). 3lb is the static, design-time inverse of CaMeL's runtime approach:
+  rather than tracking data flow during execution, it verifies at review time that the
+  trifecta can never co-occur in a context.
+
+The rule, the trifecta, and the capability-security lineage are theirs; the MCP adapter,
+tag inference, seam injection-safety analysis, conformance scanners, and sandbox tier are
+this project's.
+
 ## Development
 
 ```console

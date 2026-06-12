@@ -3,6 +3,11 @@
 The unit of analysis is the *session* (Meta's scoping): the set of capabilities
 a single context window can ever hold, derived from its tool manifest. We never
 trace data flow — possession of a capability is presence of the leg.
+
+The three legs are Meta's Agents Rule of Two properties
+(https://ai.meta.com/blog/practical-ai-agent-security/), which formalize Simon
+Willison's "lethal trifecta"
+(https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/).
 """
 
 from __future__ import annotations
