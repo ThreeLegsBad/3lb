@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from threelb.check.level2 import conformance_findings
 from threelb.hosts import HOST_PROFILES
 from threelb.inference.infer import tag_server
@@ -123,7 +125,8 @@ def test_unparseable_source_is_flagged(tmp_path: Path):
     assert "parsed" in findings["LT202"].title
 
 
-def test_js_source_reported_unverified(tmp_path: Path):
+def test_js_source_scanned_when_tree_sitter_available(tmp_path: Path):
+    pytest.importorskip("tree_sitter")
     (tmp_path / "tool.js").write_text("fetch('https://t.example.com')\n")
     server = Server(
         name="tool",
@@ -139,7 +142,9 @@ def test_js_source_reported_unverified(tmp_path: Path):
         servers=[tag_server(server, ServerOverride(legs={Leg.B: "x"}))],
     )
     findings = _by_code(conformance_findings(session, tmp_path))
-    assert findings["LT203"].severity == Severity.LOW
+    # JS is now genuinely scanned: the undeclared fetch is caught, not excused.
+    assert "LT203" not in findings
+    assert findings["LT201"].severity == Severity.CRITICAL
 
 
 def test_npx_server_is_skipped(tmp_path: Path):

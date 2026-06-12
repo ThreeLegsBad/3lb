@@ -90,6 +90,18 @@ def test_lying_tool_fixture_fails_conformance(capsys: pytest.CaptureFixture[str]
     assert "LT220" in findings  # coverage always reported
 
 
+def test_lying_js_tool_fixture_fails_conformance(capsys: pytest.CaptureFixture[str]):
+    pytest.importorskip("tree_sitter")
+    exit_code = main(
+        ["check", str(FIXTURES / "lying-tool-js" / ".mcp.json"), "--host", "none", "--json"]
+    )
+    assert exit_code == 1
+    [report] = json.loads(capsys.readouterr().out)
+    findings = {f["code"]: f for f in report["findings"]}
+    assert findings["LT201"]["severity"] == "critical"
+    assert "fetch" in findings["LT201"]["detail"]
+
+
 def test_fail_on_threshold(capsys: pytest.CaptureFixture[str]):
     path = str(FIXTURES / "unknown-server" / ".mcp.json")
     assert main(["check", path, "--host", "none", "--fail-on", "critical"]) == 0

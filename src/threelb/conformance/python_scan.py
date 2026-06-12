@@ -22,9 +22,9 @@ from __future__ import annotations
 
 import ast
 import sys
-from dataclasses import dataclass, field
 from pathlib import Path
 
+from threelb.conformance.result import FoundCapability, ScanResult
 from threelb.model import Leg
 
 # Modules whose import means the tool can open network connections.
@@ -75,35 +75,6 @@ _WRITE_ATTRS = {
     "popen",
 }
 _READ_ATTRS = {"read_text", "read_bytes", "getenv"}
-
-
-@dataclass(frozen=True)
-class FoundCapability:
-    leg: Leg
-    what: str
-    line: int
-
-
-@dataclass
-class ScanResult:
-    path: Path
-    capabilities: list[FoundCapability] = field(default_factory=list[FoundCapability])
-    opaque: list[tuple[int, str]] = field(default_factory=list[tuple[int, str]])  # (line, what)
-    # Imports the scan did not follow — the honest denominator. (module, line)
-    unfollowed_local: list[tuple[str, int]] = field(default_factory=list[tuple[str, int]])
-    unfollowed_external: list[tuple[str, int]] = field(default_factory=list[tuple[str, int]])
-    calls_inspected: int = 0
-    parse_error: str | None = None
-
-    @property
-    def found_legs(self) -> set[Leg]:
-        return {c.leg for c in self.capabilities}
-
-    @property
-    def complete(self) -> bool:
-        """True only if nothing was left unverified: the capability set is then
-        exact, not a lower bound."""
-        return not (self.opaque or self.unfollowed_local or self.unfollowed_external)
 
 
 def scan_python_source(path: Path) -> ScanResult:

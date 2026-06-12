@@ -96,7 +96,7 @@ privileged side, never across the seam.
 | LT105 | medium   | Server outside the declared decomposition |
 | LT201 | critical | Tool's code exceeds its tags — the tool is lying, every pass is void |
 | LT202 | high     | Opaque constructs (`eval`, dynamic import) or unparseable source |
-| LT203 | low      | Source not scannable (non-Python) — tags rest on declaration alone |
+| LT203 | low      | Source not scannable — tags rest on declaration alone |
 | LT220 | info     | Conformance verified — complete coverage, capability set is exact |
 | LT221 | low      | Conformance coverage incomplete — unfollowed edges, verdict is a lower bound |
 
@@ -118,8 +118,13 @@ contexts are trusted claims; keep them honest.
 Known v0 conformance limits (probed in `tests/test_adversarial.py`, reported by the
 scan rather than hidden): transitive dependencies are not followed (a clean tool that
 imports a library which phones home — sandbox observation is the v2 answer); `eval`,
-`exec`, and dynamic import are unresolvable and flagged opaque rather than guessed at;
-and only local Python sources are scanned. Crucially the scan does not pretend
+`exec`, `new Function`, and dynamic import/require are unresolvable and flagged opaque
+rather than guessed at; and only local sources are scanned — Python via the stdlib AST,
+JavaScript/TypeScript via tree-sitter with the optional extra
+(`pip install 'threelb[js]'`; without it JS/TS sources are reported unverified, not
+silently passed). npm packages fetched at runtime are still not followed — the package
+on disk at scan time is not provably the package that runs. Crucially the scan does not
+pretend
 otherwise: a tool's capability set is a *lower bound*, and any import it couldn't
 follow (third-party packages, unscanned local files) is counted and named in the
 coverage finding. A result is reported as **verified** (LT220) only when every edge

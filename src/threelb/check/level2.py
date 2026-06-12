@@ -16,10 +16,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from threelb.conformance.python_scan import ScanResult, scan_python_source
+from threelb.conformance import js_scan
+from threelb.conformance.python_scan import scan_python_source
+from threelb.conformance.result import ScanResult
 from threelb.model import LEG_NAMES, Finding, Server, SessionModel, Severity, TaggedServer
 
-_UNSUPPORTED_EXTS = {".js", ".mjs", ".cjs", ".ts", ".mts"}
+_JS_EXTS = {".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".tsx"}
+_SCANNABLE_EXTS = {".py"} | _JS_EXTS
 
 
 def conformance_findings(session: SessionModel, root: Path) -> list[Finding]:
@@ -30,19 +33,30 @@ def conformance_findings(session: SessionModel, root: Path) -> list[Finding]:
             continue
         if source.suffix == ".py":
             findings.extend(_check_scan(tagged, scan_python_source(source)))
+        elif source.suffix in _JS_EXTS and js_scan.AVAILABLE:
+            findings.extend(_check_scan(tagged, js_scan.scan_js_source(source)))
         else:
-            findings.append(
-                Finding(
-                    code="LT203",
-                    severity=Severity.LOW,
-                    title=f"server '{tagged.server.name}' source not scannable — tags unverified",
-                    detail=f"{source}: conformance scanning supports Python sources only "
-                    "in v0; this tool's tags rest on declaration alone.",
-                    remediation="Treat the tags as unverified, or port the conformance "
-                    "surface to a scannable form.",
-                )
-            )
+            findings.append(_unscannable(tagged.server.name, source))
     return findings
+
+
+def _unscannable(name: str, source: Path) -> Finding:
+    if source.suffix in _JS_EXTS:
+        why = (
+            f"{source}: JS/TS conformance needs the optional tree-sitter extra "
+            "(pip install 'threelb[js]'); this tool's tags rest on declaration alone."
+        )
+        fix = "Install threelb[js] to scan this source, or treat the tags as unverified."
+    else:
+        why = f"{source}: no conformance scanner for this source type; tags rest on declaration."
+        fix = "Treat the tags as unverified, or port the tool to a scannable language."
+    return Finding(
+        code="LT203",
+        severity=Severity.LOW,
+        title=f"server '{name}' source not scannable — tags unverified",
+        detail=why,
+        remediation=fix,
+    )
 
 
 def _find_local_source(server: Server, root: Path) -> Path | None:
@@ -53,7 +67,7 @@ def _find_local_source(server: Server, root: Path) -> Path | None:
     if server.command:
         candidates.insert(0, server.command)
     for arg in candidates:
-        if Path(arg).suffix not in {".py"} | _UNSUPPORTED_EXTS:
+        if Path(arg).suffix not in _SCANNABLE_EXTS:
             continue
         path = Path(arg) if Path(arg).is_absolute() else root / arg
         if path.is_file():
